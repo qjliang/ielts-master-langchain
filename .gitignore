@@ -1,0 +1,74 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+
+# FastAPI / Uvicorn
+*.log
+logs/
+
+# Environment variables
+.env
+.env.local
+
+# Vector Database
+data/chroma_db/*
+!data/chroma_db/.gitkeep
+
+# Uploads
+uploads/*
+!uploads/.gitkeep
+
+# Cache
+*.cache
+.cache/
+recommendation_cache.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Node.js (for frontend)
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Documentation
+docs/_build/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Model files (large embeddings)
+*.bin
+*.pt
+*.pth
+*.ckpt
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
