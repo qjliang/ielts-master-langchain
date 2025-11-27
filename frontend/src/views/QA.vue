@@ -118,7 +118,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Promotion, DocumentCopy } from '@element-plus/icons-vue'
-import { askQuestion, getModels, type SourceDocument } from '@/api/qa'
+import { askQuestionStream, getModels, type SourceDocument } from '@/api/qa'
 import dayjs from 'dayjs'
 
 const question = ref('')
@@ -137,6 +137,9 @@ interface HistoryItem {
 }
 const history = ref<HistoryItem[]>([])
 
+// 取消流式请求的函数
+let cancelStream: (() => void) | null = null
+
 onMounted(async () => {
   try {
     const result = await getModels()
@@ -152,38 +155,65 @@ const handleSubmit = async () => {
     return
   }
 
+  // 如果有正在进行的请求，先取消
+  if (cancelStream) {
+    cancelStream()
+    cancelStream = null
+  }
+
   loading.value = true
   answer.value = ''
   sources.value = []
 
   try {
-    const result = await askQuestion({
-      question: question.value,
-      use_rag: useRag.value,
-      model: selectedModel.value
-    })
+    // 使用流式API
+    cancelStream = await askQuestionStream(
+      {
+        question: question.value,
+        use_rag: useRag.value,
+        model: selectedModel.value
+      },
+      {
+        onMetadata: (metadata) => {
+          // 接收元数据（来源文档、模型等）
+          sources.value = metadata.source_documents || []
+          responseModel.value = metadata.model
+        },
+        onContent: (content) => {
+          // 流式接收内容，逐步更新答案
+          answer.value += content
+        },
+        onComplete: () => {
+          // 完成
+          loading.value = false
+          cancelStream = null
 
-    answer.value = result.answer
-    sources.value = result.source_documents || []
-    responseModel.value = result.model
+          // 添加到历史
+          history.value.unshift({
+            question: question.value,
+            answer: answer.value,
+            time: dayjs().format('MM-DD HH:mm')
+          })
 
-    // 添加到历史
-    history.value.unshift({
-      question: question.value,
-      answer: result.answer,
-      time: dayjs().format('MM-DD HH:mm')
-    })
+          // 限制历史记录数量
+          if (history.value.length > 10) {
+            history.value.pop()
+          }
 
-    // 限制历史记录数量
-    if (history.value.length > 10) {
-      history.value.pop()
-    }
-
-    ElMessage.success('回答生成成功')
-  } catch (error) {
-    ElMessage.error('请求失败，请检查后端服务是否运行')
-  } finally {
+          ElMessage.success('回答生成成功')
+        },
+        onError: (error) => {
+          // 错误处理
+          loading.value = false
+          cancelStream = null
+          ElMessage.error('请求失败: ' + error.message)
+        }
+      }
+    )
+  } catch (error: any) {
     loading.value = false
+    cancelStream = null
+    ElMessage.error('请求失败，请检查后端服务是否运行')
   }
 }
 

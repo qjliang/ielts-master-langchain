@@ -126,7 +126,7 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Switch, Promotion, DocumentCopy, Loading } from '@element-plus/icons-vue'
-import { translate } from '@/api/translation'
+import { translateStream } from '@/api/translation'
 
 const sourceText = ref('')
 const translatedText = ref('')
@@ -138,6 +138,9 @@ const languageInfo = ref({
   source: '',
   target: ''
 })
+
+// 取消流式请求的函数
+let cancelStream: (() => void) | null = null
 
 const commonPhrases = [
   'How are you?',
@@ -156,30 +159,53 @@ const handleTranslate = async () => {
     return
   }
 
+  // 如果有正在进行的请求，先取消
+  if (cancelStream) {
+    cancelStream()
+    cancelStream = null
+  }
+
   loading.value = true
   translatedText.value = ''
 
   try {
-    const result = await translate({
-      text: sourceText.value,
-      source_lang: sourceLang.value,
-      context: context.value
-    })
-
-    if (result.success) {
-      translatedText.value = result.translation
-      languageInfo.value = {
-        source: result.source_language === 'en' ? '英文' : '中文',
-        target: result.target_language === 'en' ? '英文' : '中文'
+    // 使用流式API
+    cancelStream = await translateStream(
+      {
+        text: sourceText.value,
+        source_lang: sourceLang.value,
+        context: context.value
+      },
+      {
+        onMetadata: (metadata) => {
+          // 接收元数据（语言信息等）
+          languageInfo.value = {
+            source: metadata.source_language === 'en' ? '英文' : '中文',
+            target: metadata.target_language === 'en' ? '英文' : '中文'
+          }
+        },
+        onContent: (content) => {
+          // 流式接收翻译内容
+          translatedText.value += content
+        },
+        onComplete: () => {
+          // 完成
+          loading.value = false
+          cancelStream = null
+          ElMessage.success('翻译完成')
+        },
+        onError: (error) => {
+          // 错误处理
+          loading.value = false
+          cancelStream = null
+          ElMessage.error('翻译失败: ' + error.message)
+        }
       }
-      ElMessage.success('翻译完成')
-    } else {
-      ElMessage.error(result.error || '翻译失败')
-    }
-  } catch (error) {
-    ElMessage.error('翻译失败，请检查后端服务')
-  } finally {
+    )
+  } catch (error: any) {
     loading.value = false
+    cancelStream = null
+    ElMessage.error('翻译失败，请检查后端服务')
   }
 }
 

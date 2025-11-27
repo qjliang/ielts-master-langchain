@@ -4,7 +4,7 @@ Multi-Model Manager for LangChain
 """
 from typing import Optional, Dict, Any
 from langchain_openai import ChatOpenAI
-from langchain.schema import BaseLanguageModel
+from langchain_core.language_models.base import BaseLanguageModel
 from loguru import logger
 
 from app.core.config import settings

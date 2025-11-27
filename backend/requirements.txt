@@ -8,10 +8,12 @@ langchain-chroma>=0.1.0
 fastapi>=0.109.0
 uvicorn[standard]>=0.27.0
 python-multipart>=0.0.6
+sse-starlette>=1.8.2
 
 # 向量数据库和嵌入
 chromadb>=0.4.22
 sentence-transformers>=2.3.1
+numpy<2.0.0  # PyTorch 和 sentence-transformers 需要 NumPy 1.x
 
 # OpenAI兼容API (DeepSeek)
 openai>=1.10.0

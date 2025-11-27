@@ -41,7 +41,7 @@
     </section>
 
     <!-- Quick Start -->
-    <section class="bg-gray-800 text-white rounded-xl p-6">
+    <!-- <section class="bg-gray-800 text-white rounded-xl p-6">
       <h2 class="text-xl font-bold mb-4">快速开始</h2>
       <div class="space-y-3 font-mono text-sm">
         <p class="text-gray-400"># 1. 配置API Key</p>
@@ -51,7 +51,7 @@
         <p class="text-gray-400 mt-4"># 3. 启动前端服务</p>
         <code class="block bg-gray-900 p-2 rounded">cd frontend && npm run dev</code>
       </div>
-    </section>
+    </section> -->
   </div>
 </template>
 

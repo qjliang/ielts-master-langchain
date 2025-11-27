@@ -153,12 +153,20 @@ import {
   Microphone,
   Loading
 } from '@element-plus/icons-vue'
-import { getDailyRecommendation, refreshRecommendation, type DailyRecommendation } from '@/api/recommendation'
+import { getDailyRecommendation, refreshRecommendationStream, type DailyRecommendation } from '@/api/recommendation'
 import dayjs from 'dayjs'
 
 const loading = ref(false)
 const refreshing = ref(false)
 const recommendation = ref<DailyRecommendation | null>(null)
+
+// 临时存储流式生成的内容
+const streamingDialogue = ref('')
+const streamingArticle = ref('')
+const streamingTip = ref('')
+
+// 取消流式请求的函数
+let cancelStream: (() => void) | null = null
 
 const formattedDate = computed(() => {
   if (!recommendation.value) return ''
@@ -182,14 +190,88 @@ const loadRecommendation = async () => {
 }
 
 const refreshContent = async () => {
+  // 如果有正在进行的请求，先取消
+  if (cancelStream) {
+    cancelStream()
+    cancelStream = null
+  }
+
   refreshing.value = true
+  // 清空临时内容
+  streamingDialogue.value = ''
+  streamingArticle.value = ''
+  streamingTip.value = ''
+
+  // 创建���时推荐对象以显示流式内容
+  recommendation.value = {
+    date: new Date().toISOString(),
+    dialogue: {
+      topic: '',
+      content: '',
+      level: 'Band 7-8'
+    },
+    article: {
+      topic: '',
+      content: '',
+      level: 'Band 8-9',
+      word_count: 0
+    },
+    tip_of_the_day: ''
+  }
+
   try {
-    recommendation.value = await refreshRecommendation()
-    ElMessage.success('内容已刷新')
-  } catch (error) {
-    ElMessage.error('刷新失败')
-  } finally {
+    // 使用流式API
+    cancelStream = await refreshRecommendationStream({
+      onMetadata: (metadata) => {
+        // 接收主题信息
+        if (recommendation.value) {
+          recommendation.value.dialogue.topic = metadata.dialogue_topic || ''
+          recommendation.value.article.topic = metadata.article_topic || ''
+        }
+      },
+      onSectionChange: (section) => {
+        // 章节切换
+        console.log('Section changed to:', section)
+      },
+      onDialogueContent: (content) => {
+        // 流式接收对话内容
+        streamingDialogue.value += content
+        if (recommendation.value) {
+          recommendation.value.dialogue.content = streamingDialogue.value
+        }
+      },
+      onArticleContent: (content) => {
+        // 流式接收文章内容
+        streamingArticle.value += content
+        if (recommendation.value) {
+          recommendation.value.article.content = streamingArticle.value
+          recommendation.value.article.word_count = streamingArticle.value.split(/\s+/).length
+        }
+      },
+      onTipContent: (content) => {
+        // 流式接收提示内容
+        streamingTip.value += content
+        if (recommendation.value) {
+          recommendation.value.tip_of_the_day = streamingTip.value
+        }
+      },
+      onComplete: () => {
+        // 完成
+        refreshing.value = false
+        cancelStream = null
+        ElMessage.success('内容已刷新')
+      },
+      onError: (error) => {
+        // 错误处理
+        refreshing.value = false
+        cancelStream = null
+        ElMessage.error('刷新失败: ' + error.message)
+      }
+    })
+  } catch (error: any) {
     refreshing.value = false
+    cancelStream = null
+    ElMessage.error('刷新失败，请检查后端服务')
   }
 }
 

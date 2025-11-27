@@ -78,11 +78,11 @@ case $choice in
         # 检查node_modules
         if [ ! -d "node_modules" ]; then
             echo "📦 安装前端依赖..."
-            npm install
+            yarn install
         fi
 
         echo "🚀 启动 Vue3 开发服务器 (http://localhost:5173)"
-        npm run dev
+        yarn dev
         ;;
 
     3)
@@ -115,11 +115,11 @@ case $choice in
         # 前端
         cd frontend
         if [ ! -d "node_modules" ]; then
-            npm install
+            yarn install
         fi
 
         echo "🚀 前端启动中..."
-        npm run dev &
+        yarn dev &
         FRONTEND_PID=$!
 
         echo ""
@@ -165,7 +165,7 @@ case $choice in
         echo ""
         echo "2️⃣ 安装前端依赖..."
         cd frontend
-        npm install
+        yarn install
         cd ..
 
         echo ""

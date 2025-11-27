@@ -2,11 +2,15 @@
 IELTS Master LangChain - Main Application
 基于LangChain的智能雅思学习系统
 """
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 from loguru import logger
+
+# 设置环境变量（消除 tokenizers 警告）
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 from app.core.config import settings
 from app.api import router as api_router
@@ -40,6 +44,10 @@ app = FastAPI(
     description="基于LangChain和RAG技术的智能雅思学习系统",
     docs_url="/api/docs",
     redoc_url="/api/redoc",
+    # lifespan参数用于管理应用的生命周期事件
+    # 在应用启动时执行初始化操作(如初始化RAG服务)
+    # 在应用关闭时执行清理操作
+    # 这是FastAPI推荐的替代startup和shutdown事件的现代方式
     lifespan=lifespan
 )
 

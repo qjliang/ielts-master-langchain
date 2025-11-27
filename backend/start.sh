@@ -47,6 +47,9 @@ mkdir -p uploads
 mkdir -p logs
 echo "✅ Directories created"
 
+# 设置环境变量（消除 tokenizers 警告）
+export TOKENIZERS_PARALLELISM=false
+
 # 启动服务
 echo ""
 echo "==========================================================="

@@ -3,12 +3,13 @@ RAG (Retrieval-Augmented Generation) Service
 基于向量数据库的文档检索和问答系统
 """
 import os
-from typing import List, Optional, Dict, Any
+import json
+from typing import List, Optional, Dict, Any, AsyncIterator
 from pathlib import Path
 
 from langchain_community.vectorstores import Chroma
-from langchain.embeddings import HuggingFaceEmbeddings
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.document_loaders import (
     PyPDFLoader,
     TextLoader,
@@ -17,6 +18,7 @@ from langchain_community.document_loaders import (
 )
 from langchain.chains import RetrievalQA
 from langchain.prompts import PromptTemplate
+from langchain_core.prompts import ChatPromptTemplate
 from loguru import logger
 
 from app.core.config import settings
@@ -222,6 +224,111 @@ class RAGService:
                 "source_documents": [],
                 "error": str(e)
             }
+
+    async def query_stream(
+        self,
+        question: str,
+        use_rag: bool = True,
+        model_name: Optional[str] = None
+    ) -> AsyncIterator[str]:
+        """
+        流式智能问答
+
+        Args:
+            question: 用户问题
+            use_rag: 是否使用RAG检索
+            model_name: 指定使用的模型
+
+        Yields:
+            JSON格式的流式数据块
+        """
+        try:
+            if use_rag and self.qa_chain:
+                # 先检索相关文档
+                retriever = self.vectorstore.as_retriever(
+                    search_kwargs={"k": settings.TOP_K_RESULTS}
+                )
+                docs = await retriever.ainvoke(question)
+
+                # 发送元数据
+                metadata = {
+                    "type": "metadata",
+                    "model": settings.QA_MODEL,
+                    "rag_enabled": True,
+                    "source_documents": [
+                        {
+                            "content": doc.page_content,
+                            "metadata": doc.metadata
+                        }
+                        for doc in docs
+                    ]
+                }
+                yield f"data: {json.dumps(metadata, ensure_ascii=False)}\n\n"
+
+                # 构建上下文
+                context = "\n\n".join([doc.page_content for doc in docs])
+
+                # 创建提示
+                template = """你是一个专业的雅思(IELTS)学习助手。请基于以下上下文信息回答用户的问题。
+
+如果你不知道答案，请诚实地说"我不确定"，不要编造答案。
+请用专业、友好的语气回答，并尽可能提供实用的学习建议。
+
+上下文信息：
+{context}
+
+问题: {question}
+
+详细回答:"""
+
+                prompt = ChatPromptTemplate.from_template(template)
+                llm = model_manager.get_qa_model()
+
+                # 流式生成答案
+                chain = prompt | llm
+                async for chunk in chain.astream({"context": context, "question": question}):
+                    content = chunk.content if hasattr(chunk, 'content') else str(chunk)
+                    if content:
+                        data = {
+                            "type": "content",
+                            "content": content
+                        }
+                        yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+            else:
+                # 直接使用LLM流式输出
+                llm = model_manager.get_model(model_name)
+
+                # 发送元数据
+                metadata = {
+                    "type": "metadata",
+                    "model": model_name or settings.DEFAULT_MODEL,
+                    "rag_enabled": False,
+                    "source_documents": []
+                }
+                yield f"data: {json.dumps(metadata, ensure_ascii=False)}\n\n"
+
+                # 流式生成答案
+                async for chunk in llm.astream(question):
+                    content = chunk.content if hasattr(chunk, 'content') else str(chunk)
+                    if content:
+                        data = {
+                            "type": "content",
+                            "content": content
+                        }
+                        yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+            # 发送结束信号
+            yield f"data: {json.dumps({'type': 'done'}, ensure_ascii=False)}\n\n"
+
+        except Exception as e:
+            logger.error(f"❌ Stream query error: {e}")
+            error_data = {
+                "type": "error",
+                "error": str(e)
+            }
+            yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
+
 
     async def add_document(self, file_path: str) -> bool:
         """添加单个文档到向量数据库"""

@@ -2,6 +2,7 @@
 API Routes for IELTS Master LangChain
 """
 from fastapi import APIRouter, UploadFile, File, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import Optional, List
 from loguru import logger
@@ -50,6 +51,32 @@ async def ask_question(request: QuestionRequest, app_request: Request):
     except Exception as e:
         logger.error(f"❌ QA Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/qa/ask/stream")
+async def ask_question_stream(request: QuestionRequest, app_request: Request):
+    """
+    智能问答接口（流式） - 使用RAG技术回答雅思相关问题
+    """
+    try:
+        rag_service = app_request.app.state.rag_service
+        return StreamingResponse(
+            rag_service.query_stream(
+                question=request.question,
+                use_rag=request.use_rag,
+                model_name=request.model
+            ),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no"
+            }
+        )
+    except Exception as e:
+        logger.error(f"❌ QA Stream Error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 
 @router.post("/qa/search")
@@ -104,6 +131,40 @@ async def translate_text(request: TranslationRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/translate/stream")
+async def translate_text_stream(request: TranslationRequest):
+    """
+    智能翻译接口（流式） - 支持英汉互译
+    """
+    try:
+        from app.services.translation_service import translation_service
+
+        # 确定翻译方向
+        direction = "auto"
+        if request.source_lang == "en":
+            direction = "en_to_zh"
+        elif request.source_lang == "zh":
+            direction = "zh_to_en"
+
+        return StreamingResponse(
+            translation_service.translate_stream(
+                text=request.text,
+                direction=direction,
+                context=request.context
+            ),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no"
+            }
+        )
+    except Exception as e:
+        logger.error(f"❌ Translation Stream Error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
 # ============= 每日推荐API =============
 
 @router.get("/recommendation/daily")
@@ -132,6 +193,28 @@ async def refresh_recommendation():
     except Exception as e:
         logger.error(f"❌ Refresh Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/recommendation/refresh/stream")
+async def refresh_recommendation_stream():
+    """
+    刷新每日推荐（流式）
+    """
+    try:
+        from app.services.recommendation_service import recommendation_service
+        return StreamingResponse(
+            recommendation_service.generate_recommendation_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no"
+            }
+        )
+    except Exception as e:
+        logger.error(f"❌ Refresh Stream Error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 
 # ============= 文档管理API =============

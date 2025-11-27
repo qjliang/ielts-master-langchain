@@ -2,7 +2,8 @@
 Configuration settings for IELTS Master LangChain
 """
 from pydantic_settings import BaseSettings
-from typing import List
+from pydantic import model_validator
+from typing import List, Any, Union
 
 
 class Settings(BaseSettings):
@@ -15,13 +16,26 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
 
-    # CORS
-    CORS_ORIGINS: List[str] = [
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173"
-    ]
+    # CORS - 先定义为字符串，在 model_validator 中转换
+    CORS_ORIGINS: Union[str, List[str]] = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173"
+
+    @model_validator(mode='before')
+    @classmethod
+    def parse_cors_origins(cls, data: Any) -> Any:
+        """解析CORS_ORIGINS，支持列表或逗号分隔的字符串"""
+        if isinstance(data, dict) and 'CORS_ORIGINS' in data:
+            cors_value = data['CORS_ORIGINS']
+            if isinstance(cors_value, str):
+                # 如果是字符串，按逗号分割并去除空格
+                data['CORS_ORIGINS'] = [origin.strip() for origin in cors_value.split(',') if origin.strip()]
+        return data
+
+    @model_validator(mode='after')
+    def ensure_cors_list(self) -> 'Settings':
+        """确保 CORS_ORIGINS 是列表类型"""
+        if isinstance(self.CORS_ORIGINS, str):
+            self.CORS_ORIGINS = [origin.strip() for origin in self.CORS_ORIGINS.split(',') if origin.strip()]
+        return self
 
     # DeepSeek API
     DEEPSEEK_API_KEY: str = ""
